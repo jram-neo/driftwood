@@ -72,6 +72,10 @@ const systems = createSystems({
 });
 player.setSprintAllowed(systems.canSprint);
 
+// Load saved game
+systems.loadGame();
+inventory.loadInventory();
+
 const inventory = createInventory({
   scene,
   camera,
@@ -202,6 +206,17 @@ if (perfPanelEl) {
 
 let highGraphics = true;
 
+let audioStarted = false;
+function ensureAudioStarted() {
+  if (!audioStarted) {
+    systems.startAmbientAudio();
+    audioStarted = true;
+  }
+}
+
+window.addEventListener('mousedown', ensureAudioStarted);
+window.addEventListener('keydown', ensureAudioStarted);
+
 function applyGraphicsMode(isHigh) {
   highGraphics = isHigh;
   water.setReflectionsEnabled(isHigh);
@@ -228,6 +243,12 @@ if (gfxToggleBtn) {
 window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyG' && !e.repeat) {
     applyGraphicsMode(!highGraphics);
+  }
+  if (e.code === 'Escape' && !e.repeat) {
+    const paused = systems.isPaused();
+    systems.setPaused(!paused);
+    const overlay = document.getElementById('pauseOverlay');
+    if (overlay) overlay.classList.toggle('visible', !paused);
   }
 });
 
@@ -279,11 +300,22 @@ function animate() {
   systems.updateSystems(dt, t);
   inventory.updateInventory(dt, t);
 
-  // Hand viewmodel visible on empty/hand hotbar slot (slot 2)
-  player.setHandVisible(inventory.getActiveSlot() === 2);
+  // Update ambient audio
+  const isNight = world.getFogMultiplier() > 1.2;
+  systems.updateAmbientAudio(dt, t, isNight, systems.isPaused());
 
-  // Ambient entities (fish & frogs)
-  entities.updateEntities(dt, t);
+  // Skip game update when paused
+  if (!systems.isPaused()) {
+    player.updatePlayer(dt, t);
+    systems.updateSystems(dt, t);
+    inventory.updateInventory(dt, t);
+
+    // Hand viewmodel visible on empty/hand hotbar slot (slot 2)
+    player.setHandVisible(inventory.getActiveSlot() === 2);
+
+    // Ambient entities (fish & frogs)
+    entities.updateEntities(dt, t);
+  }
 
   // Update reflected camera and wind/particles/sky
   water.updateReflectionMatrix(camera, t);

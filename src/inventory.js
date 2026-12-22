@@ -249,6 +249,7 @@ export function createInventory({
     scene.add(group);
     placedTorches.push({ group, outerFlame, innerFlame, light, embers, seed: tx * 0.7 + tz * 1.3 });
     playTorchPlaceSound();
+    saveInventory();
   }
 
   domElement.addEventListener('mousedown', (e) => {
@@ -266,6 +267,7 @@ export function createInventory({
   function incrementFishCaught() {
     fishCaughtCount += 1;
     updateHotbarUI();
+    saveInventory();
   }
 
   // -------------------------------------------------------------------------
@@ -320,6 +322,7 @@ export function createInventory({
         hasStoneAxe = true;
         updateHotbarUI();
         if (onResourceChange) onResourceChange(woodCount, stoneCount);
+        saveInventory();
         craftMsg('Crafted Stone Axe');
       } else {
         craftMsg('Need 1 Wood + 1 Stone');
@@ -331,6 +334,7 @@ export function createInventory({
         hasStonePickaxe = true;
         updateHotbarUI();
         if (onResourceChange) onResourceChange(woodCount, stoneCount);
+        saveInventory();
         craftMsg('Crafted Stone Pickaxe');
       } else {
         craftMsg('Need 2 Stone');
@@ -406,6 +410,45 @@ export function createInventory({
     hasAxe,
     hasPickaxe,
     onResourceChange: (fn) => { onResourceChange = fn; },
-    updateInventory
+    updateInventory,
+    saveInventory,
+    loadInventory
   };
+
+  // -------------------------------------------------------------------------
+  // Inventory Save / Load
+  // -------------------------------------------------------------------------
+  const INV_LS_PREFIX = 'driftwood_inv_';
+
+  function clampVal2(v, def, min, max) {
+    if (v === null || v === undefined || !Number.isFinite(v)) return def;
+    return Math.max(min, Math.min(max, v));
+  }
+
+  function saveInventory() {
+    try {
+      const payload = {
+        fishCaughtCount,
+        hasStoneAxe,
+        hasStonePickaxe,
+        placedTorches: placedTorches.map(pt => ({ x: pt.group.position.x, z: pt.group.position.z }))
+      };
+      localStorage.setItem(INV_LS_PREFIX + 'state', JSON.stringify(payload));
+    } catch (_) {}
+  }
+
+  function loadInventory() {
+    try {
+      const raw = localStorage.getItem(INV_LS_PREFIX + 'state');
+      if (!raw) return false;
+      const payload = JSON.parse(raw);
+      fishCaughtCount = clampVal2(payload.fishCaughtCount, 0, 0, 10000);
+      hasStoneAxe = Boolean(payload.hasStoneAxe);
+      hasStonePickaxe = Boolean(payload.hasStonePickaxe);
+      updateHotbarUI();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
 }

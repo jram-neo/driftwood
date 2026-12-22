@@ -28,4 +28,4 @@ A first-person 3D lakeside island survival and fishing game built with Three.js 
 - [x] Visible first-person hand viewmodel on empty hotbar slot.
 - [x] Wood/Stone resources, `C` craft menu, Stone Axe & Pickaxe harvesting + collider removal.
 - [x] Pooled/instanced fish (shore/cove) and hopping frogs (wet banks).
-- [ ] Procedural Web Audio ambience + `Esc` pause/controls + `localStorage` save.
+- [x] Procedural Web Audio ambience + `Esc` pause/controls + `localStorage` save.

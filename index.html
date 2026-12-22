@@ -575,6 +575,86 @@
       text-align: center;
       min-height: 14px;
     }
+
+    #pauseOverlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(12, 22, 32, 0.75);
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      user-select: none;
+      color: #eef5fa;
+    }
+
+    #pauseOverlay.visible {
+      display: flex;
+    }
+
+    .pause-panel {
+      padding: 32px 40px;
+      border-radius: 12px;
+      background: rgba(12, 22, 32, 0.9);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      max-width: 420px;
+      text-align: left;
+    }
+
+    .pause-title {
+      font-size: 20px;
+      font-weight: 700;
+      margin-bottom: 20px;
+      color: #fff;
+    }
+
+    .pause-section {
+      margin-bottom: 18px;
+    }
+
+    .pause-section-title {
+      font-size: 12px;
+      font-weight: 700;
+      opacity: 0.7;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      margin-bottom: 8px;
+    }
+
+    .pause-keybind {
+      display: flex;
+      justify-content: space-between;
+      padding: 4px 0;
+      font-size: 13px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    }
+
+    .pause-keybind:last-child {
+      border-bottom: none;
+    }
+
+    .pause-key {
+      font-family: monospace;
+      background: rgba(255, 255, 255, 0.1);
+      padding: 1px 6px;
+      border-radius: 4px;
+      color: #8be0a4;
+    }
+
+    .pause-hint {
+      margin-top: 24px;
+      font-size: 12px;
+      opacity: 0.6;
+      text-align: center;
+    }
   </style>
 
   <script type="importmap">
@@ -644,6 +724,30 @@
       </div>
     </div>
     <div id="craftMsg" class="craft-msg"></div>
+  </div>
+
+  <div id="pauseOverlay">
+    <div class="pause-panel">
+      <div class="pause-title">Paused</div>
+      <div class="pause-section">
+        <div class="pause-section-title">Movement</div>
+        <div class="pause-keybind"><span>WASD / Arrows</span><span class="pause-key">Move</span></div>
+        <div class="pause-keybind"><span>Shift</span><span class="pause-key">Sprint</span></div>
+        <div class="pause-keybind"><span>F</span><span class="pause-key">Fly mode</span></div>
+        <div class="pause-keybind"><span>R</span><span class="pause-key">Return to dock</span></div>
+      </div>
+      <div class="pause-section">
+        <div class="pause-section-title">Tools &amp; Actions</div>
+        <div class="pause-keybind"><span>1-6</span><span class="pause-key">Hotbar tools</span></div>
+        <div class="pause-keybind"><span>Scroll</span><span class="pause-key">Cycle hotbar</span></div>
+        <div class="pause-keybind"><span>C</span><span class="pause-key">Craft menu</span></div>
+        <div class="pause-keybind"><span>E</span><span class="pause-key">Interact / Gather / Boat</span></div>
+        <div class="pause-keybind"><span>Click</span><span class="pause-key">Look &amp; cast / Swing tool</span></div>
+        <div class="pause-keybind"><span>G</span><span class="pause-key">Graphics toggle</span></div>
+        <div class="pause-keybind"><span>Esc</span><span class="pause-key">Pause / Resume</span></div>
+      </div>
+      <div class="pause-hint">Press Esc to resume</div>
+    </div>
   </div>
 
   <div class="fish-hud">
