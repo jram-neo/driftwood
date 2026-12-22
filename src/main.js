@@ -55,7 +55,8 @@ const player = createPlayer({
   dockStartZ: world.dockStartZ,
   dockEndZ: world.dockEndZ,
   dockY: world.dockY,
-  colliders: world.solidColliders
+  colliders: world.solidColliders,
+  getActiveSlot: inventory.getActiveSlot
 });
 
 const systems = createSystems({
@@ -188,6 +189,9 @@ function animate() {
   player.updatePlayer(dt, t);
   systems.updateSystems(dt, t);
   inventory.updateInventory(dt, t);
+
+  // Hand viewmodel visible on empty/hand hotbar slot (slot 2)
+  player.setHandVisible(inventory.getActiveSlot() === 2);
 
   // Update reflected camera and wind/particles/sky
   water.updateReflectionMatrix(camera, t);

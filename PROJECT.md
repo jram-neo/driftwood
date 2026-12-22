@@ -23,9 +23,9 @@ A first-person 3D lakeside island survival and fishing game built with Three.js 
 
 ## Backlog
 
-- [ ] Moon mesh + cool-blue moon light + readable night hemisphere floor.
-- [ ] Natural warped lake basin + fix white/opaque water blowout (`src/water.js`).
-- [ ] Visible first-person hand viewmodel on empty hotbar slot.
+- [x] Moon mesh + cool-blue moon light + readable night hemisphere floor.
+- [x] Natural warped lake basin + fix white/opaque water blowout (`src/water.js`).
+- [x] Visible first-person hand viewmodel on empty hotbar slot.
 - [ ] Wood/Stone resources, `C` craft menu, Stone Axe & Pickaxe harvesting + collider removal.
 - [ ] Pooled/instanced fish (shore/cove) and hopping frogs (wet banks).
 - [ ] Procedural Web Audio ambience + `Esc` pause/controls + `localStorage` save.

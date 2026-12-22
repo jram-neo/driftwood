@@ -10,7 +10,8 @@ export function createPlayer({
   dockStartZ,
   dockEndZ,
   dockY,
-  colliders = solidColliders
+  colliders = solidColliders,
+  getActiveSlot
 }) {
   const controls = new PointerLockControls(camera, domElement);
   const SENS_STORAGE_KEY = 'lakeside_sensitivity';
@@ -53,6 +54,9 @@ export function createPlayer({
   let bobPhase = 0;
   let inBoat = false;
   let flyMode = false;
+  let handVisible = false;
+  let handSwing = 0;
+  let handSwingDir = 1;
   let sprintAllowed = () => true;
   const flyBadgeEl = document.getElementById('flyIndicator');
   const flyForward = new THREE.Vector3();
@@ -68,6 +72,59 @@ export function createPlayer({
   }
 
   resetToDock();
+
+  // -------------------------------------------------------------------------
+  // First-Person Hand Viewmodel (visible on empty/hand hotbar slot)
+  // -------------------------------------------------------------------------
+  const handGroup = new THREE.Group();
+  handGroup.position.set(0.40, -0.30, -0.55);
+  handGroup.rotation.set(0.15, 0.05, -0.10);
+  camera.add(handGroup);
+
+  const handSkinMat = new THREE.MeshStandardMaterial({ color: 0xe8cfa8, roughness: 0.85, metalness: 0.0 });
+  const handSleeveMat = new THREE.MeshStandardMaterial({ color: 0x3a4a5a, roughness: 0.90, metalness: 0.0 });
+
+  // Forearm
+  const forearmGeo = new THREE.CylinderGeometry(0.055, 0.045, 0.55, 8);
+  const forearm = new THREE.Mesh(forearmGeo, handSleeveMat);
+  forearm.position.set(0, -0.20, 0);
+  forearm.rotation.x = 0.3;
+  handGroup.add(forearm);
+
+  // Hand back
+  const handGeo = new THREE.BoxGeometry(0.075, 0.10, 0.14, 4, 4, 2);
+  const hand = new THREE.Mesh(handGeo, handSkinMat);
+  hand.position.set(0, -0.42, 0.02);
+  hand.rotation.x = -0.2;
+  handGroup.add(hand);
+
+  // Fingers
+  const fingerGeo = new THREE.BoxGeometry(0.022, 0.10, 0.022, 2, 4, 1);
+  for (let i = 0; i < 4; i++) {
+    const finger = new THREE.Mesh(fingerGeo, handSkinMat);
+    finger.position.set(-0.028 + i * 0.021, -0.47, 0.085);
+    finger.rotation.x = 0.15;
+    handGroup.add(finger);
+  }
+
+  function setHandVisible(visible) {
+    handVisible = visible;
+    handGroup.visible = visible;
+  }
+
+  function swingHand() {
+    if (handSwing === 0) {
+      handSwingDir = 1;
+      handSwing = 1.0;
+    }
+  }
+
+  // Left-click swings the hand when the empty slot is active
+  domElement.addEventListener('mousedown', (e) => {
+    if (e.button === 0 && getActiveSlot && getActiveSlot() === 2 && (!isLocked || isLocked())) {
+      swingHand();
+    }
+  });
 
   function isOnDock(x, z) {
     return (
@@ -296,6 +353,23 @@ export function createPlayer({
       ? (isMoving ? Math.sin(bobPhase) * (sprinting ? 0.045 : 0.028) : Math.sin(t * 0.85) * 0.006)
       : 0;
 
+    // Hand walk bob (subtle) + swing decay
+    if (handVisible) {
+      const handBob = grounded && isMoving
+        ? Math.sin(bobPhase * 1.2) * (sprinting ? 0.035 : 0.020)
+        : Math.sin(t * 1.1) * 0.005;
+      handGroup.position.y = -0.30 + handBob;
+      if (handSwing > 0) {
+        handSwing = Math.max(0, handSwing - dt * 6.0);
+        const swingAngle = Math.sin(handSwing * Math.PI) * 0.55 * handSwingDir;
+        handGroup.rotation.z = swingAngle;
+        handGroup.rotation.x = 0.15 + swingAngle * 0.4;
+      } else {
+        handGroup.rotation.z = 0;
+        handGroup.rotation.x = 0.15 + Math.sin(t * 1.3) * 0.01;
+      }
+    }
+
     camera.position.y = currentFootY + EYE_HEIGHT + headBob;
   }
 
@@ -310,6 +384,8 @@ export function createPlayer({
     getSensitivity: () => sensitivity,
     setSensitivity,
     updatePlayer,
-    resetToDock
+    resetToDock,
+    setHandVisible,
+    swingHand
   };
 }
