@@ -10,9 +10,9 @@ export function createPlayer({
   dockStartZ,
   dockEndZ,
   dockY,
-  colliders = solidColliders,
-  getActiveSlot
+  colliders = solidColliders
 }) {
+  let getActiveSlot = () => 0;
   const controls = new PointerLockControls(camera, domElement);
   const SENS_STORAGE_KEY = 'lakeside_sensitivity';
   const savedSens = parseFloat(localStorage.getItem(SENS_STORAGE_KEY));
@@ -57,6 +57,9 @@ export function createPlayer({
   let handVisible = false;
   let handSwing = 0;
   let handSwingDir = 1;
+  let toolSwing = 0;
+  let toolSwingDir = 1;
+  let toolCooldown = 0;
   let sprintAllowed = () => true;
   const flyBadgeEl = document.getElementById('flyIndicator');
   const flyForward = new THREE.Vector3();
@@ -116,6 +119,14 @@ export function createPlayer({
     if (handSwing === 0) {
       handSwingDir = 1;
       handSwing = 1.0;
+    }
+  }
+
+  function swingTool() {
+    if (toolSwing === 0 && toolCooldown <= 0) {
+      toolSwingDir = 1;
+      toolSwing = 1.0;
+      toolCooldown = 0.45;
     }
   }
 
@@ -370,6 +381,17 @@ export function createPlayer({
       }
     }
 
+    // Tool swing animation (Axe/Pickaxe) + cooldown decay
+    if (toolCooldown > 0) {
+      toolCooldown = Math.max(0, toolCooldown - dt);
+    }
+    if (toolSwing > 0) {
+      toolSwing = Math.max(0, toolSwing - dt * 8.0);
+      const swingAngle = Math.sin(toolSwing * Math.PI) * 0.9 * toolSwingDir;
+      // Apply tool swing to camera as a visual punch
+      camera.rotation.z += swingAngle * 0.15;
+    }
+
     camera.position.y = currentFootY + EYE_HEIGHT + headBob;
   }
 
@@ -386,6 +408,8 @@ export function createPlayer({
     updatePlayer,
     resetToDock,
     setHandVisible,
-    swingHand
+    swingHand,
+    swingTool,
+    setActiveSlotProvider: (fn) => { getActiveSlot = fn; }
   };
 }

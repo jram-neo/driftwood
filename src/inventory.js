@@ -9,23 +9,38 @@ export function createInventory({
   isFlying
 }) {
   // -------------------------------------------------------------------------
-  // Hotbar State (0: Fishing Pole, 1: Torch, 2: Empty/Hand, 3: Fish Caught)
+  // Hotbar State (0: Fishing Pole, 1: Torch, 2: Empty/Hand, 3: Fish Caught, 4: Stone Axe, 5: Stone Pickaxe)
   // -------------------------------------------------------------------------
   let activeSlot = 0;
   let fishCaughtCount = 0;
+  let woodCount = 0;
+  let stoneCount = 0;
+  let hasStoneAxe = false;
+  let hasStonePickaxe = false;
+  let craftOpen = false;
 
   const slotEls = [
     document.getElementById('hotbarSlot0'),
     document.getElementById('hotbarSlot1'),
     document.getElementById('hotbarSlot2'),
-    document.getElementById('hotbarSlot3')
+    document.getElementById('hotbarSlot3'),
+    document.getElementById('hotbarSlot4'),
+    document.getElementById('hotbarSlot5')
   ];
   const fishCountEl = document.getElementById('slotFishCount');
+  const craftPanelEl = document.getElementById('craftPanel');
+  const craftMsgEl = document.getElementById('craftMsg');
+  let onResourceChange = null;
 
   function updateHotbarUI() {
     for (let i = 0; i < slotEls.length; i++) {
       if (slotEls[i]) {
-        slotEls[i].classList.toggle('active', i === activeSlot);
+        const isActive = i === activeSlot;
+        const isLocked = (i === 4 && !hasStoneAxe) || (i === 5 && !hasStonePickaxe);
+        slotEls[i].classList.toggle('active', isActive && !isLocked);
+        slotEls[i].classList.toggle('locked', isLocked && !isActive);
+        slotEls[i].classList.remove('active', isLocked && isActive);
+        if (isLocked && isActive) setActiveSlot(0);
       }
     }
     if (fishCountEl) {
@@ -34,7 +49,7 @@ export function createInventory({
   }
 
   function setActiveSlot(idx) {
-    activeSlot = ((idx % 4) + 4) % 4;
+    activeSlot = ((idx % 6) + 6) % 6;
     updateHotbarUI();
   }
 
@@ -44,6 +59,12 @@ export function createInventory({
     else if (e.code === 'Digit2') setActiveSlot(1);
     else if (e.code === 'Digit3') setActiveSlot(2);
     else if (e.code === 'Digit4') setActiveSlot(3);
+    else if (e.code === 'Digit5') setActiveSlot(4);
+    else if (e.code === 'Digit6') setActiveSlot(5);
+    else if (e.code === 'KeyC') {
+      craftOpen = !craftOpen;
+      if (craftPanelEl) craftPanelEl.classList.toggle('visible', craftOpen);
+    }
   });
 
   window.addEventListener('wheel', (e) => {
@@ -247,6 +268,85 @@ export function createInventory({
     updateHotbarUI();
   }
 
+  // -------------------------------------------------------------------------
+  // Resources & Crafting
+  // -------------------------------------------------------------------------
+  function setWood(count) {
+    woodCount = Math.max(0, Math.floor(count));
+    updateHotbarUI();
+    if (onResourceChange) onResourceChange(woodCount, stoneCount);
+  }
+
+  function setStone(count) {
+    stoneCount = Math.max(0, Math.floor(count));
+    updateHotbarUI();
+    if (onResourceChange) onResourceChange(woodCount, stoneCount);
+  }
+
+  function addWood(amount) {
+    woodCount = Math.max(0, woodCount + amount);
+    updateHotbarUI();
+    if (onResourceChange) onResourceChange(woodCount, stoneCount);
+  }
+
+  function addStone(amount) {
+    stoneCount = Math.max(0, stoneCount + amount);
+    updateHotbarUI();
+    if (onResourceChange) onResourceChange(woodCount, stoneCount);
+  }
+
+  function getWood() { return woodCount; }
+  function getStone() { return stoneCount; }
+  function hasAxe() { return hasStoneAxe; }
+  function hasPickaxe() { return hasStonePickaxe; }
+
+  function craftMsg(text) {
+    if (craftMsgEl) {
+      craftMsgEl.textContent = text;
+      craftMsgEl.style.opacity = '1';
+      setTimeout(() => { craftMsgEl.style.opacity = '0'; }, 2000);
+    }
+  }
+
+  function tryCraft(tool) {
+    if (craftPanelEl) craftPanelEl.classList.remove('visible');
+    craftOpen = false;
+
+    if (tool === 'axe') {
+      if (hasStoneAxe) { craftMsg('Stone Axe already crafted'); return; }
+      if (woodCount >= 1 && stoneCount >= 1) {
+        woodCount -= 1;
+        stoneCount -= 1;
+        hasStoneAxe = true;
+        updateHotbarUI();
+        if (onResourceChange) onResourceChange(woodCount, stoneCount);
+        craftMsg('Crafted Stone Axe');
+      } else {
+        craftMsg('Need 1 Wood + 1 Stone');
+      }
+    } else if (tool === 'pickaxe') {
+      if (hasStonePickaxe) { craftMsg('Stone Pickaxe already crafted'); return; }
+      if (stoneCount >= 2) {
+        stoneCount -= 2;
+        hasStonePickaxe = true;
+        updateHotbarUI();
+        if (onResourceChange) onResourceChange(woodCount, stoneCount);
+        craftMsg('Crafted Stone Pickaxe');
+      } else {
+        craftMsg('Need 2 Stone');
+      }
+    }
+  }
+
+  // Craft button clicks
+  if (craftPanelEl) {
+    craftPanelEl.addEventListener('click', (e) => {
+      if (e.target.classList.contains('craft-btn')) {
+        tryCraft(e.target.dataset.tool);
+      }
+    });
+  }
+
   function updateInventory(dt, t) {
     const torchActive = activeSlot === 1;
     handTorchGroup.visible = torchActive;
@@ -293,7 +393,19 @@ export function createInventory({
     getActiveSlot: () => activeSlot,
     isPoleActive: () => activeSlot === 0,
     isTorchActive: () => activeSlot === 1,
+    isHandActive: () => activeSlot === 2,
+    isAxeActive: () => activeSlot === 4 && hasStoneAxe,
+    isPickaxeActive: () => activeSlot === 5 && hasStonePickaxe,
     incrementFishCaught,
+    setWood,
+    setStone,
+    addWood,
+    addStone,
+    getWood,
+    getStone,
+    hasAxe,
+    hasPickaxe,
+    onResourceChange: (fn) => { onResourceChange = fn; },
     updateInventory
   };
 }

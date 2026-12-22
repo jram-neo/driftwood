@@ -89,6 +89,41 @@ export function configureTexture(canvas, { isColor = false, repeatX = 1, repeatY
 }
 
 export const solidColliders = [];
+export const harvestables = [];
+
+export function removeHarvestableAt(x, z, type) {
+  let foundIdx = -1;
+  let foundDist = 99999;
+  for (let i = 0; i < harvestables.length; i++) {
+    const h = harvestables[i];
+    if (h.type !== type) continue;
+    const d = Math.hypot(h.x - x, h.z - z);
+    if (d < foundDist && d < h.radius + 0.5) {
+      foundDist = d;
+      foundIdx = i;
+    }
+  }
+  if (foundIdx === -1) return false;
+  const h = harvestables[foundIdx];
+
+  // Remove mesh from scene
+  if (h.mesh) scene.remove(h.mesh);
+  if (h.instancedMesh && h.instanceIndex !== undefined) {
+    // For instanced meshes, we can't easily remove one instance; mark matrix as zero
+    const dummy = new THREE.Object3D();
+    dummy.position.set(0, -9999, 0);
+    dummy.updateMatrix();
+    h.instancedMesh.setMatrixAt(h.instanceIndex, dummy.matrix);
+    h.instancedMesh.instanceMatrix.needsUpdate = true;
+  }
+
+  // Remove collider
+  const colliderIdx = solidColliders.findIndex(c => c.x === h.x && c.z === h.z && c.radius === h.radius);
+  if (colliderIdx !== -1) solidColliders.splice(colliderIdx, 1);
+
+  harvestables.splice(foundIdx, 1);
+  return true;
+}
 
 export function createWorld(scene, maxAniso) {
   solidColliders.length = 0;
@@ -1470,6 +1505,7 @@ export function createWorld(scene, maxAniso) {
     mesh.receiveShadow = true;
     scene.add(mesh);
     solidColliders.push({ x: rp.x, z: rp.z, radius: 0.62 * rp.s });
+    harvestables.push({ type: 'rock', x: rp.x, z: rp.z, radius: 0.62 * rp.s, mesh });
   }
 
   // Extra scattered mossy boulders/rocks around the cove & mountain slopes (InstancedMesh)
@@ -1798,6 +1834,7 @@ export function createWorld(scene, maxAniso) {
     tintTmp.setHSL(0.25 + (foliageRand() - 0.5) * 0.06, 0.24 + foliageRand() * 0.18, 0.88 + (foliageRand() - 0.5) * 0.20);
     palmColors.push(tintTmp.clone());
     solidColliders.push({ x, z, radius: 0.42 * s });
+    harvestables.push({ type: 'tree', x, z, radius: 0.42 * s });
   }
 
   const palmInstanced = new THREE.InstancedMesh(palmGeo, palmMat, palmMatrices.length);
@@ -1844,6 +1881,7 @@ export function createWorld(scene, maxAniso) {
     tintTmp.setHSL(0.27 + (foliageRand() - 0.5) * 0.08, 0.28 + foliageRand() * 0.22, 0.82 + (foliageRand() - 0.5) * 0.26);
     jungleColors.push(tintTmp.clone());
     solidColliders.push({ x, z, radius: 0.55 * s });
+    harvestables.push({ type: 'tree', x, z, radius: 0.55 * s });
 
     // Hang cluster vines from ~45% of broadleaf canopy trees
     if (foliageRand() < 0.45 && vineMatrices.length < 180) {
@@ -1973,7 +2011,7 @@ export function createWorld(scene, maxAniso) {
     addBranch(tree, 2.25 + rand() * 0.6, 0.18, 3, new THREE.Vector3((rand() - 0.5) * 0.12, 1, (rand() - 0.5) * 0.12).normalize(), new THREE.Vector3(0, 0, 0));
     scene.add(tree);
     solidColliders.push({ x, z, radius: 0.35 });
-  }
+    harvestables.push({ type: 'tree', x, z, radius: 0.35, mesh: tree });
 
   buildFractalTree(-16.5, -13.5, 701);
   buildFractalTree(17.8, -15.2, 709);
@@ -2168,6 +2206,8 @@ export function createWorld(scene, maxAniso) {
     sunDirection,
     sunLight,
     solidColliders,
+    harvestables,
+    removeHarvestableAt,
     getFogMultiplier: () => currentFogMult,
     getTerrainHeight,
     terrainHeight: getTerrainHeight,

@@ -445,6 +445,12 @@
       transform: translateY(-2px);
     }
 
+    .hotbar-slot.locked {
+      opacity: 0.5;
+      filter: grayscale(0.8);
+      cursor: not-allowed;
+    }
+
     .hotbar-key {
       font-size: 9.5px;
       opacity: 0.65;
@@ -462,6 +468,112 @@
       font-size: 10px;
       opacity: 0.78;
       letter-spacing: 0.02em;
+    }
+
+    .craft-panel {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 320px;
+      padding: 16px 20px;
+      border-radius: 10px;
+      background: rgba(12, 22, 32, 0.92);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      color: #eef5fa;
+      font-size: 12.5px;
+      display: none;
+      z-index: 50;
+      user-select: none;
+    }
+
+    .craft-panel.visible {
+      display: block;
+    }
+
+    .craft-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+      font-weight: 700;
+      font-size: 13px;
+    }
+
+    #craftClose {
+      cursor: pointer;
+      color: rgba(255, 255, 255, 0.6);
+    }
+
+    #craftClose:hover {
+      color: #fff;
+    }
+
+    .craft-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    .craft-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      padding: 12px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .craft-item.locked {
+      opacity: 0.5;
+    }
+
+    .craft-icon {
+      font-size: 28px;
+      margin-bottom: 2px;
+    }
+
+    .craft-name {
+      font-weight: 700;
+      font-size: 13px;
+    }
+
+    .craft-cost {
+      font-size: 10px;
+      opacity: 0.75;
+      margin-bottom: 6px;
+    }
+
+    .craft-btn {
+      padding: 4px 10px;
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      background: rgba(94, 168, 230, 0.25);
+      color: #f4f8fc;
+      font-size: 10.5px;
+      font-weight: 600;
+      cursor: pointer;
+      width: 100%;
+    }
+
+    .craft-btn:hover {
+      background: rgba(94, 168, 230, 0.42);
+    }
+
+    .craft-btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .craft-msg {
+      margin-top: 10px;
+      font-size: 11px;
+      text-align: center;
+      min-height: 14px;
     }
   </style>
 
@@ -511,6 +623,27 @@
     <div id="hotbarSlot1" class="hotbar-slot"><span class="hotbar-key">2</span><span class="hotbar-count">Torch</span><span class="hotbar-label">Lit Torch</span></div>
     <div id="hotbarSlot2" class="hotbar-slot"><span class="hotbar-key">3</span><span class="hotbar-count">Hand</span><span class="hotbar-label">Empty</span></div>
     <div id="hotbarSlot3" class="hotbar-slot"><span class="hotbar-key">4</span><span id="slotFishCount" class="hotbar-count">0</span><span class="hotbar-label">Fish Caught</span></div>
+    <div id="hotbarSlot4" class="hotbar-slot locked"><span class="hotbar-key">5</span><span class="hotbar-count">Axe</span><span class="hotbar-label">Stone Axe</span></div>
+    <div id="hotbarSlot5" class="hotbar-slot locked"><span class="hotbar-key">6</span><span class="hotbar-count">Pick</span><span class="hotbar-label">Stone Pickaxe</span></div>
+  </div>
+
+  <div id="craftPanel" class="craft-panel">
+    <div class="craft-header"><span>Craft (C)</span><span id="craftClose">[X]</span></div>
+    <div class="craft-grid">
+      <div class="craft-item" data-tool="axe">
+        <div class="craft-icon">&#x1FA9A;</div>
+        <div class="craft-name">Stone Axe</div>
+        <div class="craft-cost">1 Wood &#x2022; 1 Stone</div>
+        <button class="craft-btn" data-tool="axe">Craft</button>
+      </div>
+      <div class="craft-item" data-tool="pickaxe">
+        <div class="craft-icon">&#x26CF;&#xFE0F;</div>
+        <div class="craft-name">Stone Pickaxe</div>
+        <div class="craft-cost">2 Stone</div>
+        <button class="craft-btn" data-tool="pickaxe">Craft</button>
+      </div>
+    </div>
+    <div id="craftMsg" class="craft-msg"></div>
   </div>
 
   <div class="fish-hud">

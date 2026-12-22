@@ -22,6 +22,8 @@ export function createSystems({
     cookedFish: 0
   };
 
+  let onWoodStoneChange = null;
+
   const stats = {
     stamina: 100,
     hunger: 100
@@ -43,6 +45,7 @@ export function createSystems({
     if (slotStonesEl) slotStonesEl.textContent = inventory.stones;
     if (slotRawEl) slotRawEl.textContent = inventory.rawFish;
     if (slotCookedEl) slotCookedEl.textContent = inventory.cookedFish;
+    if (onWoodStoneChange) onWoodStoneChange(inventory.wood, inventory.stones);
   }
 
   function updateStatsHUD() {
@@ -543,7 +546,6 @@ export function createSystems({
   window.addEventListener('keydown', (e) => {
     if (e.repeat) return;
     if (e.code === 'KeyE') handleInteract();
-    else if (e.code === 'KeyC') handleBuildCampfire();
     else if (e.code === 'KeyF') handleEatFish();
   });
 
@@ -656,7 +658,7 @@ export function createSystems({
         } else if (isNearBoat()) {
           promptText = '[E] Enter Rowboat';
         } else if (inventory.wood >= 3 && inventory.stones >= 2) {
-          promptText = '[C] Build Campfire';
+          promptText = 'Build Campfire nearby';
         }
       }
       interactPromptEl.textContent = promptText;
@@ -669,6 +671,11 @@ export function createSystems({
   return {
     onFishCaught,
     canSprint: () => stats.stamina > 8,
+    getWood: () => inventory.wood,
+    getStone: () => inventory.stones,
+    setWood: (v) => { inventory.wood = Math.max(0, Math.floor(v)); updateInventoryHUD(); if (onWoodStoneChange) onWoodStoneChange(inventory.wood, inventory.stones); },
+    setStone: (v) => { inventory.stones = Math.max(0, Math.floor(v)); updateInventoryHUD(); if (onWoodStoneChange) onWoodStoneChange(inventory.wood, inventory.stones); },
+    setWoodStoneCallback: (fn) => { onWoodStoneChange = fn; },
     updateSystems
   };
 }

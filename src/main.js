@@ -55,8 +55,7 @@ const player = createPlayer({
   dockStartZ: world.dockStartZ,
   dockEndZ: world.dockEndZ,
   dockY: world.dockY,
-  colliders: world.solidColliders,
-  getActiveSlot: inventory.getActiveSlot
+  colliders: world.solidColliders
 });
 
 const systems = createSystems({
@@ -81,6 +80,20 @@ const inventory = createInventory({
   isFlying: player.isFlying
 });
 
+// Wire getActiveSlot after inventory exists
+player.setActiveSlotProvider(inventory.getActiveSlot);
+
+// Sync wood/stone between systems and inventory
+systems.setWoodStoneCallback((wood, stone) => {
+  inventory.setWood(wood);
+  inventory.setStone(stone);
+});
+
+inventory.onResourceChange((wood, stone) => {
+  systems.setWood(wood);
+  systems.setStone(stone);
+});
+
 const fishing = createFishing({
   scene,
   camera,
@@ -96,6 +109,76 @@ const fishing = createFishing({
     inventory.incrementFishCaught();
   }
 });
+
+// -------------------------------------------------------------------------
+// Tool Swing & Harvesting (Axe / Pickaxe)
+// -------------------------------------------------------------------------
+const raycaster = new THREE.Raycaster();
+const camDir = new THREE.Vector3();
+
+domElement.addEventListener('mousedown', (e) => {
+  if (e.button !== 0) return;
+  if (inventory.isAxeActive()) {
+    player.swingTool();
+    const hit = tryHarvest('tree');
+    if (hit) {
+      inventory.addWood(1);
+      world.removeHarvestableAt(hit.x, hit.z, 'tree');
+    }
+  } else if (inventory.isPickaxeActive()) {
+    player.swingTool();
+    const hit = tryHarvest('rock');
+    if (hit) {
+      inventory.addStone(1);
+      world.removeHarvestableAt(hit.x, hit.z, 'rock');
+    }
+  }
+});
+
+function tryHarvest(type) {
+  camera.getWorldDirection(camDir);
+  raycaster.set(camera.position, camDir);
+  raycaster.far = 5.0;
+  const hits = raycaster.intersectObjects(scene.children, true);
+  for (let i = 0; i < hits.length; i++) {
+    const hit = hits[i];
+    const obj = hit.object;
+    // Skip camera-attached viewmodels
+    let p = obj;
+    let isViewmodel = false;
+    while (p) {
+      if (p === camera) { isViewmodel = true; break; }
+      p = p.parent;
+    }
+    if (isViewmodel) continue;
+
+    let hx, hz;
+    if (obj.isInstancedMesh) {
+      const instId = hit.instanceId;
+      if (instId === null || instId === undefined) continue;
+      const m = new THREE.Matrix4();
+      obj.getMatrixAt(instId, m);
+      hx = m.elements[12];
+      hz = m.elements[14];
+    } else {
+      hx = obj.position.x;
+      hz = obj.position.z;
+    }
+
+    const h = harvestablesFind(type, hx, hz);
+    if (h) return h;
+  }
+  return null;
+}
+
+function harvestablesFind(type, x, z) {
+  for (const h of world.harvestables) {
+    if (h.type !== type) continue;
+    const d = Math.hypot(h.x - x, h.z - z);
+    if (d < h.radius + 0.6) return h;
+  }
+  return null;
+}
 
 // -------------------------------------------------------------------------
 // Performance HUD: FPS Counter, Graphics Toggle (High/Low), Sensitivity
