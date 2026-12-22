@@ -5,6 +5,7 @@ import { createPlayer } from './player.js';
 import { createFishing } from './fishing.js';
 import { createSystems } from './systems.js';
 import { createInventory } from './inventory.js';
+import { createEntities } from './entities.js';
 
 // -------------------------------------------------------------------------
 // Renderer, Scene, Camera
@@ -108,6 +109,11 @@ const fishing = createFishing({
     systems.onFishCaught(species);
     inventory.incrementFishCaught();
   }
+});
+
+const entities = createEntities(scene, {
+  getTerrainHeight: world.getTerrainHeight,
+  highGraphics
 });
 
 // -------------------------------------------------------------------------
@@ -275,6 +281,9 @@ function animate() {
 
   // Hand viewmodel visible on empty/hand hotbar slot (slot 2)
   player.setHandVisible(inventory.getActiveSlot() === 2);
+
+  // Ambient entities (fish & frogs)
+  entities.updateEntities(dt, t);
 
   // Update reflected camera and wind/particles/sky
   water.updateReflectionMatrix(camera, t);
