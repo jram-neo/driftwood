@@ -5,6 +5,7 @@ import { createPlayer } from './player.js';
 import { createFishing } from './fishing.js';
 import { createSystems } from './systems.js';
 import { createInventory } from './inventory.js';
+import { createEntities } from './entities.js';
 
 // -------------------------------------------------------------------------
 // Renderer, Scene, Camera
@@ -71,6 +72,10 @@ const systems = createSystems({
 });
 player.setSprintAllowed(systems.canSprint);
 
+// Load saved game
+systems.loadGame();
+inventory.loadInventory();
+
 const inventory = createInventory({
   scene,
   camera,
@@ -78,6 +83,20 @@ const inventory = createInventory({
   getTerrainHeight: world.getTerrainHeight,
   isLocked: player.isLocked,
   isFlying: player.isFlying
+});
+
+// Wire getActiveSlot after inventory exists
+player.setActiveSlotProvider(inventory.getActiveSlot);
+
+// Sync wood/stone between systems and inventory
+systems.setWoodStoneCallback((wood, stone) => {
+  inventory.setWood(wood);
+  inventory.setStone(stone);
+});
+
+inventory.onResourceChange((wood, stone) => {
+  systems.setWood(wood);
+  systems.setStone(stone);
 });
 
 const fishing = createFishing({
@@ -96,6 +115,81 @@ const fishing = createFishing({
   }
 });
 
+const entities = createEntities(scene, {
+  getTerrainHeight: world.getTerrainHeight,
+  highGraphics
+});
+
+// -------------------------------------------------------------------------
+// Tool Swing & Harvesting (Axe / Pickaxe)
+// -------------------------------------------------------------------------
+const raycaster = new THREE.Raycaster();
+const camDir = new THREE.Vector3();
+
+domElement.addEventListener('mousedown', (e) => {
+  if (e.button !== 0) return;
+  if (inventory.isAxeActive()) {
+    player.swingTool();
+    const hit = tryHarvest('tree');
+    if (hit) {
+      inventory.addWood(1);
+      world.removeHarvestableAt(hit.x, hit.z, 'tree');
+    }
+  } else if (inventory.isPickaxeActive()) {
+    player.swingTool();
+    const hit = tryHarvest('rock');
+    if (hit) {
+      inventory.addStone(1);
+      world.removeHarvestableAt(hit.x, hit.z, 'rock');
+    }
+  }
+});
+
+function tryHarvest(type) {
+  camera.getWorldDirection(camDir);
+  raycaster.set(camera.position, camDir);
+  raycaster.far = 5.0;
+  const hits = raycaster.intersectObjects(scene.children, true);
+  for (let i = 0; i < hits.length; i++) {
+    const hit = hits[i];
+    const obj = hit.object;
+    // Skip camera-attached viewmodels
+    let p = obj;
+    let isViewmodel = false;
+    while (p) {
+      if (p === camera) { isViewmodel = true; break; }
+      p = p.parent;
+    }
+    if (isViewmodel) continue;
+
+    let hx, hz;
+    if (obj.isInstancedMesh) {
+      const instId = hit.instanceId;
+      if (instId === null || instId === undefined) continue;
+      const m = new THREE.Matrix4();
+      obj.getMatrixAt(instId, m);
+      hx = m.elements[12];
+      hz = m.elements[14];
+    } else {
+      hx = obj.position.x;
+      hz = obj.position.z;
+    }
+
+    const h = harvestablesFind(type, hx, hz);
+    if (h) return h;
+  }
+  return null;
+}
+
+function harvestablesFind(type, x, z) {
+  for (const h of world.harvestables) {
+    if (h.type !== type) continue;
+    const d = Math.hypot(h.x - x, h.z - z);
+    if (d < h.radius + 0.6) return h;
+  }
+  return null;
+}
+
 // -------------------------------------------------------------------------
 // Performance HUD: FPS Counter, Graphics Toggle (High/Low), Sensitivity
 // -------------------------------------------------------------------------
@@ -111,6 +205,17 @@ if (perfPanelEl) {
 }
 
 let highGraphics = true;
+
+let audioStarted = false;
+function ensureAudioStarted() {
+  if (!audioStarted) {
+    systems.startAmbientAudio();
+    audioStarted = true;
+  }
+}
+
+window.addEventListener('mousedown', ensureAudioStarted);
+window.addEventListener('keydown', ensureAudioStarted);
 
 function applyGraphicsMode(isHigh) {
   highGraphics = isHigh;
@@ -138,6 +243,12 @@ if (gfxToggleBtn) {
 window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyG' && !e.repeat) {
     applyGraphicsMode(!highGraphics);
+  }
+  if (e.code === 'Escape' && !e.repeat) {
+    const paused = systems.isPaused();
+    systems.setPaused(!paused);
+    const overlay = document.getElementById('pauseOverlay');
+    if (overlay) overlay.classList.toggle('visible', !paused);
   }
 });
 
@@ -188,6 +299,23 @@ function animate() {
   player.updatePlayer(dt, t);
   systems.updateSystems(dt, t);
   inventory.updateInventory(dt, t);
+
+  // Update ambient audio
+  const isNight = world.getFogMultiplier() > 1.2;
+  systems.updateAmbientAudio(dt, t, isNight, systems.isPaused());
+
+  // Skip game update when paused
+  if (!systems.isPaused()) {
+    player.updatePlayer(dt, t);
+    systems.updateSystems(dt, t);
+    inventory.updateInventory(dt, t);
+
+    // Hand viewmodel visible on empty/hand hotbar slot (slot 2)
+    player.setHandVisible(inventory.getActiveSlot() === 2);
+
+    // Ambient entities (fish & frogs)
+    entities.updateEntities(dt, t);
+  }
 
   // Update reflected camera and wind/particles/sky
   water.updateReflectionMatrix(camera, t);

@@ -22,10 +22,15 @@ export function createSystems({
     cookedFish: 0
   };
 
+  let onWoodStoneChange = null;
+
   const stats = {
     stamina: 100,
     hunger: 100
   };
+
+  let isPaused = false;
+  let dayElapsed = 0;
 
   // DOM Elements
   const slotWoodEl = document.getElementById('slotWood');
@@ -43,6 +48,7 @@ export function createSystems({
     if (slotStonesEl) slotStonesEl.textContent = inventory.stones;
     if (slotRawEl) slotRawEl.textContent = inventory.rawFish;
     if (slotCookedEl) slotCookedEl.textContent = inventory.cookedFish;
+    if (onWoodStoneChange) onWoodStoneChange(inventory.wood, inventory.stones);
   }
 
   function updateStatsHUD() {
@@ -137,8 +143,85 @@ export function createSystems({
   }
 
   // -------------------------------------------------------------------------
-  // Gathering System (Driftwood Branches, Stones, Berries)
+  // Procedural Ambient Audio (unlocked on first user gesture)
   // -------------------------------------------------------------------------
+  let ambientAudio = null;
+  let ambientLastUpdate = 0;
+  const ambientBirdChirpTimes = [];
+
+  function startAmbientAudio() {
+    if (ambientAudio) return;
+    ensureAudio();
+    if (!audioCtx) return;
+
+    // Ocean waves: filtered noise with slow amplitude modulation
+    const waveLen = Math.floor(audioCtx.sampleRate * 2.0);
+    const waveBuf = audioCtx.createBuffer(1, waveLen, audioCtx.sampleRate);
+    const waveData = waveBuf.getChannelData(0);
+    for (let i = 0; i < waveLen; i++) {
+      waveData[i] = (Math.random() * 2 - 1) * Math.exp(-i / (audioCtx.sampleRate * 0.15));
+    }
+    const waveSource = audioCtx.createBufferSource();
+    waveSource.buffer = waveBuf;
+    waveSource.loop = true;
+    const waveFilter = audioCtx.createBiquadFilter();
+    waveFilter.type = 'lowpass';
+    waveFilter.frequency.value = 400;
+    const waveGain = audioCtx.createGain();
+    waveGain.gain.value = 0.06;
+    waveSource.connect(waveFilter);
+    waveFilter.connect(waveGain);
+    waveGain.connect(audioCtx.destination);
+    waveSource.start(0);
+
+    // Crickets: periodic high-frequency chirps at night
+    const cricketLen = Math.floor(audioCtx.sampleRate * 0.08);
+    const cricketBuf = audioCtx.createBuffer(1, cricketLen, audioCtx.sampleRate);
+    const cricketData = cricketBuf.getChannelData(0);
+    for (let i = 0; i < cricketLen; i++) {
+      cricketData[i] = Math.sin((i / cricketLen) * Math.PI * 40) * Math.exp(-i / (audioCtx.sampleRate * 0.03));
+    }
+
+    ambientAudio = {
+      waveSource, waveGain,
+      cricketBuf, cricketData,
+      lastChirp: 0,
+      chirpInterval: 0
+    };
+  }
+
+  function updateAmbientAudio(dt, t, isNight, isPaused) {
+    if (!ambientAudio || isPaused) return;
+
+    // Slow wave volume swell
+    const waveVol = 0.04 + Math.sin(t * 0.35) * 0.02;
+    ambientAudio.waveGain.gain.setTargetAtTime(waveVol, audioCtx.currentTime, 0.2);
+
+    // Crickets at night
+    if (isNight) {
+      ambientAudio.lastChirp += dt;
+      if (ambientAudio.lastChirp >= ambientAudio.chirpInterval) {
+        ambientAudio.lastChirp = 0;
+        ambientAudio.chirpInterval = 0.4 + Math.random() * 1.2;
+        const now = audioCtx.currentTime;
+        const cs = audioCtx.createBufferSource();
+        cs.buffer = ambientAudio.cricketBuf;
+        const cg = audioCtx.createGain();
+        cg.gain.value = 0.04 + Math.random() * 0.04;
+        cs.connect(cg);
+        cg.connect(audioCtx.destination);
+        cs.start(now);
+        cs.stop(now + 0.1);
+      }
+    }
+  }
+
+  function stopAmbientAudio() {
+    if (ambientAudio) {
+      try { ambientAudio.waveSource.stop(); } catch (_) {}
+      ambientAudio = null;
+    }
+  }
   const collectibles = [];
   const rand = mulberry32(4040);
 
@@ -543,7 +626,6 @@ export function createSystems({
   window.addEventListener('keydown', (e) => {
     if (e.repeat) return;
     if (e.code === 'KeyE') handleInteract();
-    else if (e.code === 'KeyC') handleBuildCampfire();
     else if (e.code === 'KeyF') handleEatFish();
   });
 
@@ -656,7 +738,7 @@ export function createSystems({
         } else if (isNearBoat()) {
           promptText = '[E] Enter Rowboat';
         } else if (inventory.wood >= 3 && inventory.stones >= 2) {
-          promptText = '[C] Build Campfire';
+          promptText = 'Build Campfire nearby';
         }
       }
       interactPromptEl.textContent = promptText;
@@ -666,9 +748,82 @@ export function createSystems({
     updateStatsHUD();
   }
 
+  // -------------------------------------------------------------------------
+  // Pause Toggle
+  // -------------------------------------------------------------------------
+  function setPaused(paused) {
+    isPaused = paused;
+    if (paused) {
+      stopAmbientAudio();
+    } else {
+      startAmbientAudio();
+    }
+  }
+
+  function isPausedState() { return isPaused; }
+
+  // -------------------------------------------------------------------------
+  // Save / Load (localStorage)
+  // -------------------------------------------------------------------------
+  const LS_PREFIX = 'driftwood_';
+
+  function clampVal(v, def, min, max) {
+    if (v === null || v === undefined || !Number.isFinite(v)) return def;
+    return Math.max(min, Math.min(max, v));
+  }
+
+  function saveGame() {
+    try {
+      const payload = {
+        wood: inventory.wood,
+        stones: inventory.stones,
+        rawFish: inventory.rawFish,
+        cookedFish: inventory.cookedFish,
+        dayElapsed,
+        highGraphics,
+        stamina: stats.stamina,
+        hunger: stats.hunger
+      };
+      localStorage.setItem(LS_PREFIX + 'game', JSON.stringify(payload));
+    } catch (_) {
+      // Ignore quota / privacy errors
+    }
+  }
+
+  function loadGame() {
+    try {
+      const raw = localStorage.getItem(LS_PREFIX + 'game');
+      if (!raw) return false;
+      const payload = JSON.parse(raw);
+      inventory.wood = clampVal(payload.wood, 0, 0, 1000);
+      inventory.stones = clampVal(payload.stones, 0, 0, 1000);
+      inventory.rawFish = clampVal(payload.rawFish, 0, 0, 1000);
+      inventory.cookedFish = clampVal(payload.cookedFish, 0, 0, 1000);
+      dayElapsed = clampVal(payload.dayElapsed, 0, 0, 999999);
+      stats.stamina = clampVal(payload.stamina, 100, 0, 100);
+      stats.hunger = clampVal(payload.hunger, 100, 0, 100);
+      updateInventoryHUD();
+      updateStatsHUD();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   return {
     onFishCaught,
     canSprint: () => stats.stamina > 8,
+    getWood: () => inventory.wood,
+    getStone: () => inventory.stones,
+    setWood: (v) => { inventory.wood = Math.max(0, Math.floor(v)); updateInventoryHUD(); if (onWoodStoneChange) onWoodStoneChange(inventory.wood, inventory.stones); saveGame(); },
+    setStone: (v) => { inventory.stones = Math.max(0, Math.floor(v)); updateInventoryHUD(); if (onWoodStoneChange) onWoodStoneChange(inventory.wood, inventory.stones); saveGame(); },
+    setWoodStoneCallback: (fn) => { onWoodStoneChange = fn; },
+    setPaused,
+    isPaused: isPausedState,
+    startAmbientAudio,
+    updateAmbientAudio,
+    saveGame,
+    loadGame,
     updateSystems
   };
 }

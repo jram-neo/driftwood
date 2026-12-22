@@ -445,6 +445,12 @@
       transform: translateY(-2px);
     }
 
+    .hotbar-slot.locked {
+      opacity: 0.5;
+      filter: grayscale(0.8);
+      cursor: not-allowed;
+    }
+
     .hotbar-key {
       font-size: 9.5px;
       opacity: 0.65;
@@ -462,6 +468,192 @@
       font-size: 10px;
       opacity: 0.78;
       letter-spacing: 0.02em;
+    }
+
+    .craft-panel {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 320px;
+      padding: 16px 20px;
+      border-radius: 10px;
+      background: rgba(12, 22, 32, 0.92);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      color: #eef5fa;
+      font-size: 12.5px;
+      display: none;
+      z-index: 50;
+      user-select: none;
+    }
+
+    .craft-panel.visible {
+      display: block;
+    }
+
+    .craft-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+      font-weight: 700;
+      font-size: 13px;
+    }
+
+    #craftClose {
+      cursor: pointer;
+      color: rgba(255, 255, 255, 0.6);
+    }
+
+    #craftClose:hover {
+      color: #fff;
+    }
+
+    .craft-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    .craft-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      padding: 12px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .craft-item.locked {
+      opacity: 0.5;
+    }
+
+    .craft-icon {
+      font-size: 28px;
+      margin-bottom: 2px;
+    }
+
+    .craft-name {
+      font-weight: 700;
+      font-size: 13px;
+    }
+
+    .craft-cost {
+      font-size: 10px;
+      opacity: 0.75;
+      margin-bottom: 6px;
+    }
+
+    .craft-btn {
+      padding: 4px 10px;
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      background: rgba(94, 168, 230, 0.25);
+      color: #f4f8fc;
+      font-size: 10.5px;
+      font-weight: 600;
+      cursor: pointer;
+      width: 100%;
+    }
+
+    .craft-btn:hover {
+      background: rgba(94, 168, 230, 0.42);
+    }
+
+    .craft-btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .craft-msg {
+      margin-top: 10px;
+      font-size: 11px;
+      text-align: center;
+      min-height: 14px;
+    }
+
+    #pauseOverlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(12, 22, 32, 0.75);
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      user-select: none;
+      color: #eef5fa;
+    }
+
+    #pauseOverlay.visible {
+      display: flex;
+    }
+
+    .pause-panel {
+      padding: 32px 40px;
+      border-radius: 12px;
+      background: rgba(12, 22, 32, 0.9);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      max-width: 420px;
+      text-align: left;
+    }
+
+    .pause-title {
+      font-size: 20px;
+      font-weight: 700;
+      margin-bottom: 20px;
+      color: #fff;
+    }
+
+    .pause-section {
+      margin-bottom: 18px;
+    }
+
+    .pause-section-title {
+      font-size: 12px;
+      font-weight: 700;
+      opacity: 0.7;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      margin-bottom: 8px;
+    }
+
+    .pause-keybind {
+      display: flex;
+      justify-content: space-between;
+      padding: 4px 0;
+      font-size: 13px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    }
+
+    .pause-keybind:last-child {
+      border-bottom: none;
+    }
+
+    .pause-key {
+      font-family: monospace;
+      background: rgba(255, 255, 255, 0.1);
+      padding: 1px 6px;
+      border-radius: 4px;
+      color: #8be0a4;
+    }
+
+    .pause-hint {
+      margin-top: 24px;
+      font-size: 12px;
+      opacity: 0.6;
+      text-align: center;
     }
   </style>
 
@@ -511,6 +703,51 @@
     <div id="hotbarSlot1" class="hotbar-slot"><span class="hotbar-key">2</span><span class="hotbar-count">Torch</span><span class="hotbar-label">Lit Torch</span></div>
     <div id="hotbarSlot2" class="hotbar-slot"><span class="hotbar-key">3</span><span class="hotbar-count">Hand</span><span class="hotbar-label">Empty</span></div>
     <div id="hotbarSlot3" class="hotbar-slot"><span class="hotbar-key">4</span><span id="slotFishCount" class="hotbar-count">0</span><span class="hotbar-label">Fish Caught</span></div>
+    <div id="hotbarSlot4" class="hotbar-slot locked"><span class="hotbar-key">5</span><span class="hotbar-count">Axe</span><span class="hotbar-label">Stone Axe</span></div>
+    <div id="hotbarSlot5" class="hotbar-slot locked"><span class="hotbar-key">6</span><span class="hotbar-count">Pick</span><span class="hotbar-label">Stone Pickaxe</span></div>
+  </div>
+
+  <div id="craftPanel" class="craft-panel">
+    <div class="craft-header"><span>Craft (C)</span><span id="craftClose">[X]</span></div>
+    <div class="craft-grid">
+      <div class="craft-item" data-tool="axe">
+        <div class="craft-icon">&#x1FA9A;</div>
+        <div class="craft-name">Stone Axe</div>
+        <div class="craft-cost">1 Wood &#x2022; 1 Stone</div>
+        <button class="craft-btn" data-tool="axe">Craft</button>
+      </div>
+      <div class="craft-item" data-tool="pickaxe">
+        <div class="craft-icon">&#x26CF;&#xFE0F;</div>
+        <div class="craft-name">Stone Pickaxe</div>
+        <div class="craft-cost">2 Stone</div>
+        <button class="craft-btn" data-tool="pickaxe">Craft</button>
+      </div>
+    </div>
+    <div id="craftMsg" class="craft-msg"></div>
+  </div>
+
+  <div id="pauseOverlay">
+    <div class="pause-panel">
+      <div class="pause-title">Paused</div>
+      <div class="pause-section">
+        <div class="pause-section-title">Movement</div>
+        <div class="pause-keybind"><span>WASD / Arrows</span><span class="pause-key">Move</span></div>
+        <div class="pause-keybind"><span>Shift</span><span class="pause-key">Sprint</span></div>
+        <div class="pause-keybind"><span>F</span><span class="pause-key">Fly mode</span></div>
+        <div class="pause-keybind"><span>R</span><span class="pause-key">Return to dock</span></div>
+      </div>
+      <div class="pause-section">
+        <div class="pause-section-title">Tools &amp; Actions</div>
+        <div class="pause-keybind"><span>1-6</span><span class="pause-key">Hotbar tools</span></div>
+        <div class="pause-keybind"><span>Scroll</span><span class="pause-key">Cycle hotbar</span></div>
+        <div class="pause-keybind"><span>C</span><span class="pause-key">Craft menu</span></div>
+        <div class="pause-keybind"><span>E</span><span class="pause-key">Interact / Gather / Boat</span></div>
+        <div class="pause-keybind"><span>Click</span><span class="pause-key">Look &amp; cast / Swing tool</span></div>
+        <div class="pause-keybind"><span>G</span><span class="pause-key">Graphics toggle</span></div>
+        <div class="pause-keybind"><span>Esc</span><span class="pause-key">Pause / Resume</span></div>
+      </div>
+      <div class="pause-hint">Press Esc to resume</div>
+    </div>
   </div>
 
   <div class="fish-hud">

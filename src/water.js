@@ -243,19 +243,19 @@ export function createWater(scene, {
 
         // Fresnel blend between water body color and planar reflection
         vec3 V = normalize(cameraPosition - vWorldPos);
-        float fresnel = pow(1.0 - max(dot(N, V), 0.0), 4.0);
-        fresnel = clamp(0.06 + fresnel * 0.94, 0.0, 1.0);
+        float fresnel = pow(1.0 - max(dot(N, V), 0.0), 5.0);
+        fresnel = clamp(fresnel * 0.90, 0.0, 1.0);
 
-        vec3 shallowCol = vec3(0.16, 0.36, 0.42);
-        vec3 deepCol = vec3(0.05, 0.17, 0.25);
+        vec3 shallowCol = vec3(0.08, 0.28, 0.32);
+        vec3 deepCol = vec3(0.02, 0.10, 0.14);
         vec3 waterBase = mix(shallowCol, deepCol, smoothstep(0.0, 0.75, depthFactor));
         vec3 color = mix(waterBase, reflColor, fresnel);
 
         // Sun specular glint
         vec3 L = normalize(uSunDir);
         vec3 H = normalize(L + V);
-        float spec = pow(max(dot(N, H), 0.0), 180.0) * 1.15;
-        color += uSunColor * spec * smoothstep(0.02, 0.25, depthFactor);
+        float spec = pow(max(dot(N, H), 0.0), 200.0) * 0.85;
+        color += uSunColor * spec * smoothstep(0.05, 0.30, depthFactor);
 
         // Exponential squared fog matching scene.fog
         float dist = length(cameraPosition - vWorldPos);
@@ -263,9 +263,9 @@ export function createWater(scene, {
         color = mix(color, uFogColor, clamp(fogFactor, 0.0, 1.0));
 
         // Softly fade transparency near shoreline and dock pilings
-        float edgeAlpha = smoothstep(0.0, 0.20, depthFactor);
-        float alpha = mix(0.18, 0.96, edgeAlpha);
-        alpha = mix(alpha, 1.0, clamp(fresnel * 0.55 + fogFactor, 0.0, 1.0));
+        float edgeAlpha = smoothstep(0.0, 0.25, depthFactor);
+        float alpha = mix(0.15, 0.92, edgeAlpha);
+        alpha = mix(alpha, 1.0, clamp(fresnel * 0.50 + fogFactor, 0.0, 1.0));
 
         gl_FragColor = vec4(color, alpha);
         #include <tonemapping_fragment>

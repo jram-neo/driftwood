@@ -89,6 +89,41 @@ export function configureTexture(canvas, { isColor = false, repeatX = 1, repeatY
 }
 
 export const solidColliders = [];
+export const harvestables = [];
+
+export function removeHarvestableAt(x, z, type) {
+  let foundIdx = -1;
+  let foundDist = 99999;
+  for (let i = 0; i < harvestables.length; i++) {
+    const h = harvestables[i];
+    if (h.type !== type) continue;
+    const d = Math.hypot(h.x - x, h.z - z);
+    if (d < foundDist && d < h.radius + 0.5) {
+      foundDist = d;
+      foundIdx = i;
+    }
+  }
+  if (foundIdx === -1) return false;
+  const h = harvestables[foundIdx];
+
+  // Remove mesh from scene
+  if (h.mesh) scene.remove(h.mesh);
+  if (h.instancedMesh && h.instanceIndex !== undefined) {
+    // For instanced meshes, we can't easily remove one instance; mark matrix as zero
+    const dummy = new THREE.Object3D();
+    dummy.position.set(0, -9999, 0);
+    dummy.updateMatrix();
+    h.instancedMesh.setMatrixAt(h.instanceIndex, dummy.matrix);
+    h.instancedMesh.instanceMatrix.needsUpdate = true;
+  }
+
+  // Remove collider
+  const colliderIdx = solidColliders.findIndex(c => c.x === h.x && c.z === h.z && c.radius === h.radius);
+  if (colliderIdx !== -1) solidColliders.splice(colliderIdx, 1);
+
+  harvestables.splice(foundIdx, 1);
+  return true;
+}
 
 export function createWorld(scene, maxAniso) {
   solidColliders.length = 0;
@@ -867,9 +902,100 @@ export function createWorld(scene, maxAniso) {
   scene.add(fillLight);
 
   // Subtle cool moon / night ambient light opposite the sun
-  const moonLight = new THREE.DirectionalLight(0x8fb0e0, 0.0);
+  const moonLight = new THREE.DirectionalLight(0x8cbaff, 0.0);
   moonLight.position.set(42, 34, 48);
   scene.add(moonLight);
+
+  // -------------------------------------------------------------------------
+  // Procedural Moon Mesh & Cool Atmosphere Glow
+  // -------------------------------------------------------------------------
+  function createMoonTexture() {
+    const size = 256;
+    const c = makeCanvas(size, size);
+    const ctx = c.getContext('2d');
+    const img = ctx.createImageData(size, size);
+
+    for (let y = 0; y < size; y++) {
+      const v = y / size;
+      for (let x = 0; x < size; x++) {
+        const u = x / size;
+        const n1 = fbm(u * 5.0, v * 5.0, 4, 1337);
+        const n2 = fbm(u * 12.0 + 3.2, v * 12.0 + 1.7, 3, 2049);
+        const maria = n1 * 0.7 + n2 * 0.3;
+
+        const base = 218 + Math.round(n1 * 32);
+        const dark = clamp(Math.round(base - (1.0 - maria) * 60), 148, 255);
+
+        const idx = (y * size + x) * 4;
+        img.data[idx] = clamp(dark - 6, 0, 255);
+        img.data[idx + 1] = clamp(dark + 6, 0, 255);
+        img.data[idx + 2] = clamp(dark + 24, 0, 255);
+        img.data[idx + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+
+    const r = mulberry32(777);
+    ctx.fillStyle = 'rgba(240, 248, 255, 0.45)';
+    for (let i = 0; i < 14; i++) {
+      const cx = r() * size;
+      const cy = r() * size;
+      const rad = 4 + r() * 12;
+      ctx.beginPath();
+      ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(160, 190, 225, 0.55)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(cx, cy, rad * 0.72, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  function createMoonGlowTexture() {
+    const s = 128;
+    const c = makeCanvas(s, s);
+    const ctx = c.getContext('2d');
+    const grad = ctx.createRadialGradient(s / 2, s / 2, 8, s / 2, s / 2, s / 2);
+    grad.addColorStop(0, 'rgba(205, 230, 255, 0.75)');
+    grad.addColorStop(0.25, 'rgba(150, 200, 255, 0.38)');
+    grad.addColorStop(0.6, 'rgba(100, 165, 250, 0.12)');
+    grad.addColorStop(1, 'rgba(60, 120, 220, 0.0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, s, s);
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  const moonGroup = new THREE.Group();
+  const moonGeo = new THREE.SphereGeometry(9.2, 32, 24);
+  const moonMat = new THREE.MeshBasicMaterial({
+    map: createMoonTexture(),
+    fog: false
+  });
+  const moonSphere = new THREE.Mesh(moonGeo, moonMat);
+  moonGroup.add(moonSphere);
+
+  const moonGlowGeo = new THREE.PlaneGeometry(42, 42);
+  const moonGlowMat = new THREE.MeshBasicMaterial({
+    map: createMoonGlowTexture(),
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    fog: false,
+    side: THREE.DoubleSide
+  });
+  const moonGlow = new THREE.Mesh(moonGlowGeo, moonGlowMat);
+  moonGroup.add(moonGlow);
+  scene.add(moonGroup);
 
   // Warm ground/dock bounce light for natural global illumination feel
   const giBounceLight = new THREE.DirectionalLight(0xd9c2a3, 0.22);
@@ -886,14 +1012,14 @@ export function createWorld(scene, maxAniso) {
   let currentFogMult = 1.0;
 
   const TIME_KEYS = [
-    { h: 0.0,  top: 0x0b1426, mid: 0x15233d, hor: 0x21304a, fog: 0x1d2a40, fogM: 1.32, sun: 0x82a8e8, sunI: 0.0,  moonI: 0.64, hemiS: 0x45608a, hemiG: 0x242936, hemiI: 0.48 },
-    { h: 5.5,  top: 0x223659, mid: 0x5c688a, hor: 0xd69a7c, fog: 0xc29584, fogM: 1.18, sun: 0xffaa70, sunI: 0.65, moonI: 0.24, hemiS: 0x929ac2, hemiG: 0x524238, hemiI: 0.64 },
+    { h: 0.0,  top: 0x0c162b, mid: 0x172844, hor: 0x243652, fog: 0x1f2e46, fogM: 1.25, sun: 0x82a8e8, sunI: 0.0,  moonI: 0.88, hemiS: 0x5a7ba8, hemiG: 0x4a6580, hemiI: 0.92 },
+    { h: 5.5,  top: 0x223659, mid: 0x5c688a, hor: 0xd69a7c, fog: 0xc29584, fogM: 1.18, sun: 0xffaa70, sunI: 0.65, moonI: 0.28, hemiS: 0x929ac2, hemiG: 0x524238, hemiI: 0.64 },
     { h: 7.5,  top: 0x3b6ea3, mid: 0x89b0d1, hor: 0xded9cc, fog: 0xcfd6d4, fogM: 1.05, sun: 0xffdfb0, sunI: 1.75, moonI: 0.0,  hemiS: 0xbad6f0, hemiG: 0x695b45, hemiI: 0.90 },
     { h: 12.0, top: 0x356ca8, mid: 0x88b4d8, hor: 0xdce2dc, fog: 0xcfdde5, fogM: 1.00, sun: 0xffe9c6, sunI: 2.35, moonI: 0.0,  hemiS: 0xcae2f7, hemiG: 0x6e5c44, hemiI: 1.02 },
     { h: 16.5, top: 0x3d6796, mid: 0x8ea6be, hor: 0xe3cbb0, fog: 0xd8c8b6, fogM: 1.10, sun: 0xffca85, sunI: 1.95, moonI: 0.0,  hemiS: 0xc9cde0, hemiG: 0x69523c, hemiI: 0.90 },
-    { h: 18.2, top: 0x2e456e, mid: 0x7c6f8c, hor: 0xdf9872, fog: 0xc7927e, fogM: 1.22, sun: 0xff985c, sunI: 0.85, moonI: 0.16, hemiS: 0x9987a8, hemiG: 0x4d3a30, hemiI: 0.64 },
-    { h: 20.0, top: 0x121d36, mid: 0x243150, hor: 0x3b4159, fog: 0x2c344a, fogM: 1.28, sun: 0x997aa3, sunI: 0.08, moonI: 0.50, hemiS: 0x52678f, hemiG: 0x262c3a, hemiI: 0.50 },
-    { h: 24.0, top: 0x0b1426, mid: 0x15233d, hor: 0x21304a, fog: 0x1d2a40, fogM: 1.32, sun: 0x82a8e8, sunI: 0.0,  moonI: 0.64, hemiS: 0x45608a, hemiG: 0x242936, hemiI: 0.48 }
+    { h: 18.2, top: 0x2e456e, mid: 0x7c6f8c, hor: 0xdf9872, fog: 0xc7927e, fogM: 1.22, sun: 0xff985c, sunI: 0.85, moonI: 0.22, hemiS: 0x9987a8, hemiG: 0x4d3a30, hemiI: 0.64 },
+    { h: 20.0, top: 0x14203a, mid: 0x263656, hor: 0x3e4964, fog: 0x2e3b52, fogM: 1.24, sun: 0x997aa3, sunI: 0.08, moonI: 0.68, hemiS: 0x5e799f, hemiG: 0x485d7a, hemiI: 0.82 },
+    { h: 24.0, top: 0x0c162b, mid: 0x172844, hor: 0x243652, fog: 0x1f2e46, fogM: 1.25, sun: 0x82a8e8, sunI: 0.0,  moonI: 0.88, hemiS: 0x5a7ba8, hemiG: 0x4a6580, hemiI: 0.92 }
   ];
 
   const cTop = new THREE.Color();
@@ -941,9 +1067,15 @@ export function createWorld(scene, maxAniso) {
     ).normalize();
     sunLight.position.copy(sunDirection).multiplyScalar(78);
 
-    // Moon sits opposite the sun
-    moonLight.position.copy(sunDirection).multiplyScalar(-68);
-    moonLight.position.y = Math.max(14, Math.abs(moonLight.position.y));
+    // Moon sits opposite the sun and orbits the sky dome
+    const moonDir = new THREE.Vector3().copy(sunDirection).negate().normalize();
+    moonGroup.position.copy(moonDir).multiplyScalar(235);
+    moonGroup.lookAt(0, 0, 0);
+    moonGroup.visible = moonDir.y > -0.12;
+
+    moonLight.position.copy(moonDir).multiplyScalar(82);
+    moonLight.position.y = Math.max(20, moonLight.position.y);
+    moonLight.color.setHex(0x8cbaff);
 
     // Interpolate sky dome gradient, fog, and light intensities
     cTop.setHex(k0.top).lerp(cTmp.setHex(k1.top), f);
@@ -975,8 +1107,9 @@ export function createWorld(scene, maxAniso) {
     hemiLight.color.copy(cHemiS);
     hemiLight.groundColor.copy(cHemiG);
     hemiLight.intensity = hemiI;
-    fillLight.intensity = 0.14 + Math.max(0, sy) * 0.34;
-    giBounceLight.intensity = 0.06 + Math.max(0, sy) * 0.18;
+    const moonElev = Math.max(0, -sy);
+    fillLight.intensity = 0.16 + Math.max(0, sy) * 0.32 + moonElev * 0.24;
+    giBounceLight.intensity = 0.10 + Math.max(0, sy) * 0.16 + moonElev * 0.18;
 
     if (clockEl) {
       const hh = String(Math.floor(hour)).padStart(2, '0');
@@ -993,15 +1126,21 @@ export function createWorld(scene, maxAniso) {
   // Lake Terrain & Expanded Jungle Island Cove with Hills & Mountain Peaks
   // -------------------------------------------------------------------------
   function getTerrainHeight(x, z) {
+    // Domain warp: offset sampling by noise for an irregular, natural shoreline
+    const warp = fbm(x * 0.02 + 100.0, z * 0.02 + 200.0, 3, 5000) * 8.0;
+    const wx = x + warp * 0.5;
+    const wz = z + warp * 0.5;
+
     // Distance from the open water center (ellipse centered ahead of the dock)
-    const cx = x * 0.80;
-    const cz = (z + 25) * 0.64;
+    const cx = wx * 0.80;
+    const cz = (wz + 25) * 0.64;
     const dist = Math.sqrt(cx * cx + cz * cz);
 
-    // Gentle shoreline contour noise for a sandy cove & organic bays
+    // Domain-warped shoreline contour noise for a sandy cove & organic bays
+    const warp2 = fbm(wx * 0.05 + 50.0, wz * 0.05 + 100.0, 2, 7000) * 4.0;
     const contour =
-      (fbm(x * 0.032 + 5.2, z * 0.032 + 3.1, 3, 601) - 0.5) * 10.5 +
-      (fbm(x * 0.08, z * 0.08, 2, 613) - 0.5) * 2.5;
+      (fbm(wx * 0.032 + 5.2, wz * 0.032 + 3.1 + warp2, 3, 601) - 0.5) * 10.5 +
+      (fbm(wx * 0.08, wz * 0.08 + warp2, 2, 613) - 0.5) * 2.5;
 
     const bankRadius = 30 + contour;
     const signed = dist - bankRadius;
@@ -1366,6 +1505,7 @@ export function createWorld(scene, maxAniso) {
     mesh.receiveShadow = true;
     scene.add(mesh);
     solidColliders.push({ x: rp.x, z: rp.z, radius: 0.62 * rp.s });
+    harvestables.push({ type: 'rock', x: rp.x, z: rp.z, radius: 0.62 * rp.s, mesh });
   }
 
   // Extra scattered mossy boulders/rocks around the cove & mountain slopes (InstancedMesh)
@@ -1694,6 +1834,7 @@ export function createWorld(scene, maxAniso) {
     tintTmp.setHSL(0.25 + (foliageRand() - 0.5) * 0.06, 0.24 + foliageRand() * 0.18, 0.88 + (foliageRand() - 0.5) * 0.20);
     palmColors.push(tintTmp.clone());
     solidColliders.push({ x, z, radius: 0.42 * s });
+    harvestables.push({ type: 'tree', x, z, radius: 0.42 * s });
   }
 
   const palmInstanced = new THREE.InstancedMesh(palmGeo, palmMat, palmMatrices.length);
@@ -1740,6 +1881,7 @@ export function createWorld(scene, maxAniso) {
     tintTmp.setHSL(0.27 + (foliageRand() - 0.5) * 0.08, 0.28 + foliageRand() * 0.22, 0.82 + (foliageRand() - 0.5) * 0.26);
     jungleColors.push(tintTmp.clone());
     solidColliders.push({ x, z, radius: 0.55 * s });
+    harvestables.push({ type: 'tree', x, z, radius: 0.55 * s });
 
     // Hang cluster vines from ~45% of broadleaf canopy trees
     if (foliageRand() < 0.45 && vineMatrices.length < 180) {
@@ -1869,7 +2011,7 @@ export function createWorld(scene, maxAniso) {
     addBranch(tree, 2.25 + rand() * 0.6, 0.18, 3, new THREE.Vector3((rand() - 0.5) * 0.12, 1, (rand() - 0.5) * 0.12).normalize(), new THREE.Vector3(0, 0, 0));
     scene.add(tree);
     solidColliders.push({ x, z, radius: 0.35 });
-  }
+    harvestables.push({ type: 'tree', x, z, radius: 0.35, mesh: tree });
 
   buildFractalTree(-16.5, -13.5, 701);
   buildFractalTree(17.8, -15.2, 709);
@@ -2064,6 +2206,8 @@ export function createWorld(scene, maxAniso) {
     sunDirection,
     sunLight,
     solidColliders,
+    harvestables,
+    removeHarvestableAt,
     getFogMultiplier: () => currentFogMult,
     getTerrainHeight,
     terrainHeight: getTerrainHeight,
