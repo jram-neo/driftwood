@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lakeside Dock — First-Person 3D Environment</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #9ebfd4;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+    }
+
+    canvas:active {
+      cursor: grabbing;
+    }
+
+    .hud {
+      position: fixed;
+      left: 18px;
+      bottom: 16px;
+      padding: 8px 13px;
+      border-radius: 8px;
+      background: rgba(14, 24, 34, 0.48);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      color: rgba(244, 248, 252, 0.92);
+      font-size: 12.5px;
+      letter-spacing: 0.02em;
+      pointer-events: none;
+      user-select: none;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      line-height: 1.4;
+    }
+
+    .hud strong {
+      font-weight: 600;
+      color: #fff;
+    }
+
+    .fish-hud {
+      position: fixed;
+      left: 50%;
+      bottom: 84px;
+      transform: translateX(-50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      pointer-events: none;
+      user-select: none;
+      z-index: 10;
+    }
+
+    .fish-banner {
+      padding: 7px 16px;
+      border-radius: 999px;
+      background: rgba(12, 22, 32, 0.62);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      color: #f4f8fc;
+      font-size: 13px;
+      font-weight: 500;
+      letter-spacing: 0.03em;
+      opacity: 0;
+      transform: translateY(4px);
+      transition: opacity 0.18s ease, transform 0.18s ease;
+    }
+
+    .fish-banner.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .fish-banner.bite {
+      background: rgba(196, 62, 34, 0.85);
+      border-color: rgba(255, 220, 180, 0.6);
+      font-weight: 700;
+    }
+
+    .meter-panel {
+      width: 260px;
+      padding: 9px 12px;
+      border-radius: 10px;
+      background: rgba(12, 22, 32, 0.56);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      display: none;
+      flex-direction: column;
+      gap: 7px;
+      color: #eef5fa;
+      font-size: 11.5px;
+    }
+
+    .meter-panel.visible {
+      display: flex;
+    }
+
+    .meter-row {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .meter-label {
+      display: flex;
+      justify-content: space-between;
+      opacity: 0.9;
+    }
+
+    .meter-track {
+      width: 100%;
+      height: 8px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.14);
+      overflow: hidden;
+    }
+
+    .meter-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      transition: background-color 0.12s ease;
+    }
+
+    .catch-log {
+      position: fixed;
+      top: 124px;
+      right: 16px;
+      width: 232px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: rgba(12, 22, 32, 0.48);
+      backdrop-filter: blur(7px);
+      -webkit-backdrop-filter: blur(7px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: #edf4fa;
+      font-size: 12px;
+      pointer-events: none;
+      user-select: none;
+      z-index: 10;
+    }
+
+    .perf-panel {
+      position: fixed;
+      top: 16px;
+      right: 16px;
+      width: 232px;
+      padding: 8px 11px;
+      border-radius: 10px;
+      background: rgba(12, 22, 32, 0.52);
+      backdrop-filter: blur(7px);
+      -webkit-backdrop-filter: blur(7px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: #edf4fa;
+      font-size: 11.5px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      user-select: none;
+      z-index: 12;
+    }
+
+    .perf-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .fps-badge {
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: #8be0a4;
+      font-size: 11.5px;
+    }
+
+    .gfx-btn {
+      padding: 3px 9px;
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(94, 168, 230, 0.25);
+      color: #f4f8fc;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .gfx-btn:hover {
+      background: rgba(94, 168, 230, 0.42);
+    }
+
+    .gfx-btn.low {
+      background: rgba(224, 162, 67, 0.26);
+    }
+
+    .sens-row {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .sens-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      opacity: 0.9;
+    }
+
+    .sens-slider {
+      width: 100%;
+      accent-color: #6cc293;
+      cursor: pointer;
+    }
+
+    .catch-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-weight: 600;
+      font-size: 12.5px;
+      margin-bottom: 6px;
+      padding-bottom: 5px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    .catch-list {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      max-height: 190px;
+      overflow: hidden;
+    }
+
+    .catch-empty {
+      opacity: 0.68;
+      font-size: 11.5px;
+    }
+
+    .catch-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 4px 6px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.06);
+    }
+
+    .fish-swatch {
+      width: 14px;
+      height: 10px;
+      border-radius: 999px;
+      flex-shrink: 0;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+    }
+
+    .catch-info {
+      display: flex;
+      flex-direction: column;
+      line-height: 1.25;
+    }
+
+    .catch-name {
+      font-weight: 600;
+      font-size: 11.5px;
+    }
+
+    .catch-stats {
+      font-size: 10.5px;
+      opacity: 0.78;
+    }
+
+    .day-clock {
+      position: fixed;
+      top: 16px;
+      left: 18px;
+      padding: 6px 12px;
+      border-radius: 8px;
+      background: rgba(12, 22, 32, 0.48);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: rgba(244, 248, 252, 0.94);
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      pointer-events: none;
+      user-select: none;
+      z-index: 10;
+    }
+
+    .fly-badge {
+      display: none;
+      margin-left: 8px;
+      padding: 2px 7px;
+      border-radius: 5px;
+      background: rgba(94, 168, 230, 0.35);
+      border: 1px solid rgba(150, 210, 255, 0.45);
+      color: #bce3ff;
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      vertical-align: middle;
+    }
+
+    .survival-stats {
+      position: fixed;
+      top: 52px;
+      left: 18px;
+      width: 190px;
+      padding: 8px 11px;
+      border-radius: 8px;
+      background: rgba(12, 22, 32, 0.48);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      color: #edf4fa;
+      font-size: 11px;
+      pointer-events: none;
+      user-select: none;
+      z-index: 10;
+    }
+
+    .stat-row {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .stat-head {
+      display: flex;
+      justify-content: space-between;
+      opacity: 0.9;
+    }
+
+    .stat-track {
+      width: 100%;
+      height: 6px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.14);
+      overflow: hidden;
+    }
+
+    .stat-fill {
+      height: 100%;
+      width: 100%;
+      border-radius: 999px;
+      transition: width 0.1s linear, background-color 0.2s ease;
+    }
+
+    .crosshair {
+      position: fixed;
+      left: 50%;
+      top: 50%;
+      width: 6px;
+      height: 6px;
+      margin: -3px 0 0 -3px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.68);
+      box-shadow: 0 0 4px rgba(0, 0, 0, 0.55);
+      pointer-events: none;
+      z-index: 9;
+    }
+
+    .interact-prompt {
+      position: fixed;
+      left: 50%;
+      top: calc(50% + 22px);
+      transform: translateX(-50%);
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: rgba(12, 22, 32, 0.64);
+      backdrop-filter: blur(5px);
+      -webkit-backdrop-filter: blur(5px);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      color: #f4f8fc;
+      font-size: 12px;
+      font-weight: 500;
+      opacity: 0;
+      transition: opacity 0.14s ease;
+      pointer-events: none;
+      user-select: none;
+      z-index: 10;
+    }
+
+    .interact-prompt.visible {
+      opacity: 1;
+    }
+
+    .hotbar {
+      position: fixed;
+      left: 50%;
+      bottom: 16px;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 8px;
+      padding: 6px 8px;
+      border-radius: 10px;
+      background: rgba(12, 22, 32, 0.52);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      pointer-events: none;
+      user-select: none;
+      z-index: 10;
+    }
+
+    .hotbar-slot {
+      min-width: 80px;
+      padding: 5px 10px;
+      border-radius: 7px;
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(255, 255, 255, 0.10);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      color: #eef4fa;
+      cursor: pointer;
+      transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.15s ease;
+    }
+
+    .hotbar-slot.active {
+      background: rgba(94, 168, 230, 0.26);
+      border-color: rgba(155, 215, 255, 0.65);
+      transform: translateY(-2px);
+    }
+
+    .hotbar-key {
+      font-size: 9.5px;
+      opacity: 0.65;
+      align-self: flex-start;
+      line-height: 1;
+    }
+
+    .hotbar-count {
+      font-size: 14px;
+      font-weight: 700;
+      line-height: 1.2;
+    }
+
+    .hotbar-label {
+      font-size: 10px;
+      opacity: 0.78;
+      letter-spacing: 0.02em;
+    }
+  </style>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div class="day-clock"><span id="dayClock">DAY 1 — 14:30 · NOON</span><span id="flyIndicator" class="fly-badge">FLY</span></div>
+
+  <div class="survival-stats">
+    <div class="stat-row">
+      <div class="stat-head"><span>Stamina</span><span id="staminaVal">100%</span></div>
+      <div class="stat-track"><div id="staminaFill" class="stat-fill" style="background:#58c488;"></div></div>
+    </div>
+    <div class="stat-row">
+      <div class="stat-head"><span>Hunger</span><span id="hungerVal">100%</span></div>
+      <div class="stat-track"><div id="hungerFill" class="stat-fill" style="background:#e0a243;"></div></div>
+    </div>
+  </div>
+
+  <div class="crosshair"></div>
+  <div id="interactPrompt" class="interact-prompt"></div>
+
+  <div class="hud">
+    <strong>Lakeside Island</strong> &middot; <strong>WASD</strong> move &middot; <strong>Shift</strong> sprint &middot; <strong>F</strong> fly &middot; <strong>Click</strong> fish &middot; <strong>E</strong> gather/boat/cook &middot; <strong>C</strong> fire &middot; <strong>G</strong> graphics
+  </div>
+
+  <div id="perfPanel" class="perf-panel">
+    <div class="perf-top">
+      <span id="fpsCounter" class="fps-badge">-- FPS</span>
+      <button id="gfxToggleBtn" class="gfx-btn" type="button" title="Toggle Graphics (G)">Graphics: High</button>
+    </div>
+    <div class="sens-row">
+      <div class="sens-head"><span>Sensitivity</span><span id="sensVal">1.00x</span></div>
+      <input id="sensSlider" class="sens-slider" type="range" min="0.2" max="2.0" step="0.05" value="1.0" />
+    </div>
+  </div>
+
+  <div class="hotbar">
+    <div id="hotbarSlot0" class="hotbar-slot active"><span class="hotbar-key">1</span><span class="hotbar-count">Pole</span><span class="hotbar-label">Fishing Pole</span></div>
+    <div id="hotbarSlot1" class="hotbar-slot"><span class="hotbar-key">2</span><span class="hotbar-count">Torch</span><span class="hotbar-label">Lit Torch</span></div>
+    <div id="hotbarSlot2" class="hotbar-slot"><span class="hotbar-key">3</span><span class="hotbar-count">Hand</span><span class="hotbar-label">Empty</span></div>
+    <div id="hotbarSlot3" class="hotbar-slot"><span class="hotbar-key">4</span><span id="slotFishCount" class="hotbar-count">0</span><span class="hotbar-label">Fish Caught</span></div>
+  </div>
+
+  <div class="fish-hud">
+    <div id="fishBanner" class="fish-banner">Click to Look &amp; Cast (Left Mouse / F)</div>
+    <div id="meterPanel" class="meter-panel">
+      <div id="powerRow" class="meter-row">
+        <div class="meter-label"><span>Cast Power</span><span id="powerVal">0%</span></div>
+        <div class="meter-track"><div id="powerFill" class="meter-fill" style="background:#56c28e;"></div></div>
+      </div>
+      <div id="distRow" class="meter-row" style="display:none;">
+        <div class="meter-label"><span>Distance</span><span id="distVal">0.0 m</span></div>
+        <div class="meter-track"><div id="distFill" class="meter-fill" style="background:#5ea8e6;"></div></div>
+      </div>
+      <div id="tensionRow" class="meter-row" style="display:none;">
+        <div class="meter-label"><span>Line Tension</span><span id="tensionVal">0%</span></div>
+        <div class="meter-track"><div id="tensionFill" class="meter-fill" style="background:#62c97a;"></div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="catch-log">
+    <div class="catch-header">
+      <span>Catch Log</span>
+      <span id="catchCount">0 caught</span>
+    </div>
+    <div id="catchList" class="catch-list">
+      <div class="catch-empty">No catches yet. Cast into the lake!</div>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

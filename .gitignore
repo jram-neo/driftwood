@@ -1,0 +1,14 @@
+﻿backup_phase0/
+backup_phase1/
+backups/
+jram-sandbox/
+tess-exoplanets/
+media/
+__pycache__/
+*.pyc
+exoplanet.py
+find_planet.py
+planet_search.png
+.DS_Store
+Thumbs.db
+*.log
