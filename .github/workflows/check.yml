@@ -1,0 +1,29 @@
+name: Check
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Syntax-check ES modules
+        run: |
+          for f in src/*.js; do
+            echo "Checking $f"
+            node --check "$f"
+          done
+
+      - name: Verify index.html
+        run: |
+          test -f index.html
+          grep -q 'type="module"' index.html
